@@ -31,3 +31,16 @@ def test_broken_sample_stops_with_message():
     click(at, "Run analysis")
     assert not at.exception
     assert any("blocking issue" in e.value for e in at.error)
+
+
+def test_clear_results_keeps_data_and_allows_rerun():
+    at = app()
+    click(at, "Use sample data")
+    at.toggle[0].set_value(False).run()
+    click(at, "Run analysis")
+    click(at, "Clear results")
+    assert not at.exception
+    assert not any("Review insights" in h.value for h in at.subheader)
+    assert any("Sample data" in s.value for s in at.success)   # data choice kept
+    click(at, "Run analysis")
+    assert any("Review insights" in h.value for h in at.subheader)

@@ -97,7 +97,11 @@ use_llm = s3.toggle("AI insights (LLM)", value=cfg["llm"]["enabled"])
 cfg["language"], cfg["llm"]["enabled"] = language, use_llm
 
 settings = (str(state.data_dir), week, language, use_llm)
-if st.button("Run analysis", type="primary", use_container_width=True):
+r1, r2 = st.columns([3, 1])
+run = r1.button("Run analysis", type="primary", use_container_width=True)
+# Clears the run and all review decisions but keeps the data and settings, e.g. to rerun with the LLM off.
+r2.button("Clear results", on_click=reset_review, use_container_width=True)
+if run:
     reset_review()
     issues, blocking = check(frames, week, cfg)
     with st.spinner("Computing KPIs and writing insights…"):

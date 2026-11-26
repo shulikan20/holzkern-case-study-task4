@@ -5,6 +5,9 @@ A small working prototype built for a job case study with Holzkern, an Austrian 
 and an attribution tool into a **draft** marketing brief for the CMO. The CMO reviews, edits and approves it.
 The system never sends anything itself. All data in this repository is generated dummy data.
 
+**Live demo:** https://holzkern-case-study-task4-3urwfwm9gjxpwayi9lsbbe.streamlit.app/
+(click *Use sample data*, then *Run analysis*).
+
 **See the output without running anything:** [`docs/sample_report/`](docs/sample_report/) (HTML + Markdown).
 
 ![Review UI](docs/screenshots/1_review.png)
@@ -25,6 +28,11 @@ The CLI writes `out/weekly_report_2026-W47.html` (main), `.eml` (the same HTML a
 Mail / Outlook) and `.md` (for debugging). `python data/make_dummy.py` regenerates the dummy data.
 
 ## How it works
+
+![Architecture](docs/architecture.png)
+
+Solid arrows are the default path; dashed arrows are fallbacks, the stop on blocking issues, and configuration.
+Every box names the file that implements it ([interactive version](docs/architecture.html)).
 
 1. **Load** (`load.py`): read the CSVs, rename columns to one standard schema, pick this week and last week.
 2. **Validate** (`validate.py`): a missing required column stops the run. Everything else becomes a note in the report.
@@ -69,7 +77,8 @@ streamlit run app.py
    - Edits change only the text. Digits are refused, because the numbers come from the data: if a number is wrong, fix the data or the formula and rebuild.
    - The executive takeaway can be edited, the recommended actions reordered, and a CMO comment added.
 4. **Preview** of the final e-mail with only the approved or edited items.
-5. **Export:** download the HTML and the EML draft. The decisions are saved to `out/review_<week>.json` (item, decision, original text, edited text, timestamp). This is the start of a feedback dataset.
+5. **Clear results** (next to *Run analysis*) empties the run and all review decisions but keeps the data and settings. Use it to show the same week with and without the LLM: run with *AI insights* on, clear, switch the toggle off, run again.
+6. **Export:** download the HTML and the EML draft. The decisions are saved to `out/review_<week>.json` (item, decision, original text, edited text, timestamp). This is the start of a feedback dataset.
 
 ![Validation stop](docs/screenshots/3_validation.png)
 
