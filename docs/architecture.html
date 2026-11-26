@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly Report Architecture</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --ink: #1f2328; --muted: #5b6470;
+    --mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); }
+  .wrap { padding: 16px; overflow-x: auto; }
+  svg { display: block; margin: 0 auto; }
+  .node-title { font: 600 14px var(--sans); fill: var(--ink); }
+  .node-path { font: 11px var(--mono); }
+  .zone-tab { font: 700 12px var(--mono); letter-spacing: .14em; fill: #fff; }
+  .group-lbl { font: 700 10px var(--mono); letter-spacing: .08em; }
+  .edge-lbl { font: 600 11px var(--mono); }
+  .note { font: italic 12px var(--sans); fill: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap"><svg id="diagram" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<script>
+'use strict';
+// Every node names a real file in the repo. Coordinates are hand-placed (static diagram).
+const W = 1900, H = 960;
+const C = {
+  input:  { stroke: '#2f7d5b', fill: '#e6f2ea', tab: '#2f7d5b' },
+  proc:   { stroke: '#b07a2a', fill: '#fbf1de', tab: '#a8681c' },
+  ai:     { stroke: '#6f52b8', fill: '#ece7f7' },
+  consult:{ stroke: '#8a929c', fill: '#e4e6ea' },
+  output: { stroke: '#2b6cb0', fill: '#e2edf8', tab: '#2b6cb0' },
+  human:  { stroke: '#a94a6c', fill: '#f8e7ee', tab: '#a94a6c' },
+  stop:   '#c0392b', grey: '#7a828c',
+};
+
+const zones = [
+  { label: 'INPUT',        x: 16,   y: 40,  w: 262, h: 560, c: C.input },
+  { label: 'PROCESSING',   x: 298,  y: 40,  w: 1000, h: 680, c: C.proc },
+  { label: 'OUTPUT',       x: 1318, y: 40,  w: 306, h: 330, c: C.output },
+  { label: 'HUMAN REVIEW', x: 1318, y: 392, w: 566, h: 520, c: C.human },
+];
+const groups = [
+  { label: 'LOAD & CHECK',   x: 318,  y: 96, w: 262, h: 270, c: C.proc },
+  { label: 'ENGINES',        x: 604,  y: 96, w: 262, h: 270, c: C.proc },
+  { label: 'AI INSIGHTS',    x: 892,  y: 96, w: 386, h: 306, c: C.ai },
+  { label: 'WHAT THE RUN CONSULTS', x: 318, y: 560, w: 960, h: 140, c: C.consult },
+];
+
+// x, y, w, h, title, paths[], color, optional badge
+const N = (x, y, title, paths, color, opt = {}) => ({ x, y, w: opt.w || 226, h: opt.h || 66, title, paths, color, ...opt });
+const nodes = [
+  N(34, 96,  'Meta Ads',          ['data/meta_ads.csv'], C.input.stroke),
+  N(34, 192, 'Google Ads',        ['data/google_ads.csv'], C.input.stroke),
+  N(34, 288, 'Shopify orders',    ['data/shopify_orders.csv'], C.input.stroke),
+  N(34, 384, 'Attribution tool',  ['data/attribution.csv'], C.input.stroke),
+  N(34, 480, 'Creative metadata', ['data/creative_metadata.csv'], C.input.stroke),
+
+  N(336, 128, 'Load & normalise', ['src/load.py'], C.proc.stroke),
+  N(336, 256, 'Validate',         ['src/validate.py'], C.proc.stroke),
+  N(622, 128, 'KPI engine',       ['src/metrics.py'], C.proc.stroke),
+  N(622, 256, 'Creative engine',  ['src/creatives.py'], C.proc.stroke),
+
+  N(966, 128, 'AI insights + guard', ['src/narrative.py'], C.ai.stroke),
+  N(906, 300, 'DeepSeek LLM',     ['config.yaml → llm.model', 'llm.base_url'], C.ai.stroke, { w: 176, h: 80, badge: 'DEFAULT' }),
+  N(1092, 300, 'Rule templates',  ['src/narrative.py', '→ TEMPLATES'], C.grey, { w: 172, h: 80 }),
+
+  N(336, 590, 'Entry point (CLI)', ['src/main.py', 'src/pipeline.py'], C.consult.stroke, { h: 80 }),
+  N(622, 600, 'Settings',         ['config.yaml'], C.consult.stroke),
+  N(966, 600, 'API key',          ['.env → LLM_API_KEY'], C.consult.stroke),
+
+  N(1356, 128, 'Report renderer', ['src/render.py'], C.output.stroke),
+  N(1356, 248, 'Draft report',    ['out/weekly_report_<week>', '.html · .eml · .md'], C.output.stroke, { h: 80 }),
+
+  N(1356, 450, 'Review UI',       ['app.py (Streamlit)', 'approve · edit · reject'], C.human.stroke, { h: 80 }),
+  N(1356, 576, 'Review logic',    ['src/review.py'], C.human.stroke),
+  N(1636, 576, 'Review decisions', ['out/review_<week>.json'], C.human.stroke),
+  N(1356, 690, 'Final report',    ['src/render.py → HTML + EML', 'approved / edited items only'], C.human.stroke, { h: 80 }),
+  N(1356, 812, 'CMO sends',       ['opens the .eml draft,', 'sends it personally'], C.human.stroke, { h: 80 }),
+];
+
+// pts: polyline; label at (lx, ly); dashed for fallback / stop paths
+const E = (pts, color, label, lx, ly, opt = {}) => ({ pts, color, label, lx, ly, ...opt });
+const edges = [
+  // inputs -> bus -> load
+  ...[129, 225, 321, 417, 513].map(y => E([[260, y], [298, y]], C.input.stroke, null)),
+  E([[298, 129], [298, 513]], C.input.stroke, null, 0, 0, { noArrow: true }),
+  E([[298, 161], [336, 161]], C.input.stroke, 'CSV', 298, 300),
+  E([[449, 194], [449, 256]], C.proc.stroke, 'frames', 449, 225),
+  E([[562, 289], [590, 289], [590, 161], [622, 161]], C.proc.stroke, 'passed', 590, 225),
+  E([[590, 289], [622, 289]], C.proc.stroke, null),
+  E([[530, 322], [530, 590]], C.stop, 'blocking → stop, exit 2', 530, 440, { dashed: true }),
+  // engines -> insights
+  E([[848, 161], [966, 161]], C.ai.stroke, 'KPIs + alerts', 905, 148),
+  E([[848, 289], [880, 289], [880, 182], [966, 182]], C.ai.stroke, 'creatives', 880, 238),
+  // LLM path (solid) and template fallback (dashed)
+  E([[984, 194], [984, 300]], C.ai.stroke, 'llm.enabled: true', 984, 232),
+  E([[1052, 300], [1052, 194]], C.ai.stroke, 'items → guard', 1052, 268),
+  E([[1178, 194], [1178, 300]], C.grey, 'llm.enabled: false · error', 1178, 232, { dashed: true }),
+  // insights + all results -> renderer
+  E([[1192, 161], [1356, 161]], C.output.stroke, 'AI insights', 1300, 148),
+  E([[1264, 340], [1290, 340], [1290, 182], [1356, 182]], C.grey, 'rule-based', 1290, 262, { dashed: true }),
+  E([[735, 128], [735, 76], [1440, 76], [1440, 128]], C.output.stroke, 'KPIs · creatives · data-quality issues', 1090, 76),
+  E([[1469, 194], [1469, 248]], C.output.stroke, 'HTML · EML · MD', 1469, 221),
+  E([[1469, 328], [1469, 450]], C.human.stroke, 'draft → review', 1469, 436),
+  E([[1469, 530], [1469, 576]], C.human.stroke, 'decisions', 1469, 553),
+  E([[1582, 609], [1636, 609]], C.human.stroke, 'saved', 1609, 590),
+  E([[1469, 642], [1469, 690]], C.human.stroke, 'kept items', 1469, 666),
+  E([[1469, 770], [1469, 812]], C.human.stroke, 'EML draft', 1469, 791),
+  // what the run consults
+  E([[735, 590], [735, 322]], C.grey, 'week · thresholds · language', 735, 500, { dashed: true }),
+  E([[1079, 600], [1079, 532], [994, 532], [994, 380]], C.grey, 'LLM_API_KEY', 1036, 532, { dashed: true }),
+];
+
+const svg = document.getElementById('diagram');
+svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+svg.setAttribute('width', W);
+svg.setAttribute('height', H);
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const textWidth = (s, px) => s.length * px * 0.62;  // monospace estimate for label pills
+let out = '<defs>';
+const markerColors = [...new Set(edges.map(e => e.color))];
+markerColors.forEach((col, i) => {
+  out += `<marker id="m${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="${col}"/></marker>`;
+});
+out += '</defs>';
+
+zones.forEach(z => {
+  out += `<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="12" fill="${z.c.fill}" stroke="${z.c.stroke}" stroke-width="1.5"/>`;
+  const tw = z.label.length * 12 * 0.76 + 28;  // mono width + letter-spacing
+  out += `<path d="M${z.x} ${z.y + 30} V${z.y + 12} a12 12 0 0 1 12 -12 H${z.x + tw} V${z.y + 24} a6 6 0 0 1 -6 6 Z" fill="${z.c.tab}"/>`;
+  out += `<text class="zone-tab" x="${z.x + 14}" y="${z.y + 20}">${z.label}</text>`;
+});
+groups.forEach(g => {
+  out += `<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="8" fill="${g.c.fill}" fill-opacity=".55" stroke="${g.c.stroke}" stroke-dasharray="5 4" stroke-width="1.2"/>`;
+  const tw = g.label.length * 10 * 0.70 + 16;
+  out += `<rect x="${g.x + 10}" y="${g.y - 9}" width="${tw}" height="18" rx="4" fill="#fff" stroke="${g.c.stroke}"/>`;
+  out += `<text class="group-lbl" x="${g.x + 18}" y="${g.y + 4}" fill="${g.c.stroke}">${g.label}</text>`;
+});
+
+edges.forEach(e => {
+  const d = e.pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
+  const marker = e.noArrow ? '' : `marker-end="url(#m${markerColors.indexOf(e.color)})"`;
+  out += `<path d="${d}" fill="none" stroke="${e.color}" stroke-width="2" ${e.dashed ? 'stroke-dasharray="7 5"' : ''} ${marker}/>`;
+});
+
+nodes.forEach(n => {
+  out += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="7" fill="#fff" stroke="${n.color}" stroke-width="1.5"/>`;
+  out += `<rect x="${n.x}" y="${n.y}" width="5" height="${n.h}" rx="2" fill="${n.color}"/>`;
+  out += `<text class="node-title" x="${n.x + 18}" y="${n.y + 25}">${esc(n.title)}</text>`;
+  n.paths.forEach((p, i) => {
+    out += `<text class="node-path" x="${n.x + 18}" y="${n.y + 45 + i * 15}" fill="${n.color}">${esc(p)}</text>`;
+  });
+  if (n.badge) {
+    const bw = textWidth(n.badge, 9) + 14;
+    out += `<rect x="${n.x + n.w - bw - 8}" y="${n.y - 9}" width="${bw}" height="17" rx="8" fill="${n.color}"/>`;
+    out += `<text x="${n.x + n.w - bw / 2 - 8}" y="${n.y + 3}" text-anchor="middle" style="font:700 9px var(--mono);fill:#fff">${n.badge}</text>`;
+  }
+});
+
+edges.filter(e => e.label).forEach(e => {
+  const w = textWidth(e.label, 11) + 16;
+  out += `<rect x="${e.lx - w / 2}" y="${e.ly - 10}" width="${w}" height="20" rx="10" fill="#fff" stroke="${e.color}"/>`;
+  out += `<text class="edge-lbl" x="${e.lx}" y="${e.ly + 4}" text-anchor="middle" fill="${e.color}">${esc(e.label)}</text>`;
+});
+
+out += `<text class="note" x="1636" y="700">The system never sends anything</text>`;
+out += `<text class="note" x="1636" y="718">itself. Numbers are locked in</text>`;
+out += `<text class="note" x="1636" y="736">review; only text can be edited.</text>`;
+out += `<text class="note" x="300" y="940">Solid = default path · dashed = fallback, stop or configuration.  Numbers are computed only in Python; the LLM writes text without digits.</text>`;
+svg.innerHTML = out;
+</script>
+</body>
+</html>
