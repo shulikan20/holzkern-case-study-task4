@@ -46,8 +46,9 @@ def step(n: int, title: str):
 
 def reset_review():
     for key in [k for k in state if str(k).startswith(("decision_", "edit_", "ts_"))] + \
-               ["takeaway", "order", "comment", "result"]:
+               ["takeaway", "order", "comment"]:
         state.pop(key, None)
+    state.result = None  # keep the key: the rest of this run still reads it
 
 
 def use(path: Path, label: str):
@@ -103,7 +104,7 @@ if st.button("Run analysis", type="primary", use_container_width=True):
         ctx = None if blocking else analyse(frames, week, cfg, issues)
     state.result = {"settings": settings, "issues": issues, "blocking": blocking, "ctx": ctx}
 
-result = state.result
+result = state.get("result")
 if not result:
     st.stop()
 if result["settings"] != settings:
