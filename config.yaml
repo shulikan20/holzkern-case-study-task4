@@ -1,0 +1,16 @@
+week: 2026-W47                    # ISO week to report; --week on the command line overrides it
+language: en                      # en | de (report text, templates and the LLM instruction)
+
+alert_threshold: 0.20             # week-over-week relative change above this becomes an alert
+pct_alert_pp: 1.5                 # for rates (refund rate): change in percentage points above this
+spend_tolerance: 0.05             # allowed gap between attribution-tool spend and platform spend
+min_purchases_for_reporting: 10   # creative values below this are "insufficient data"
+
+excluded_campaigns: []            # campaigns left out of Paid MER and CAC, e.g. [brand]
+
+llm:
+  enabled: true                   # false (or --no-llm) -> rule-based insights from templates
+  base_url: https://api.deepseek.com
+  model: deepseek-chat
+  temperature: 0.2
+  timeout_seconds: 60

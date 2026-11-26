@@ -1,0 +1,8 @@
+.env
+out/
+__pycache__/
+.pytest_cache/
+*.zip
+.streamlit/secrets.toml
+# style reference from another project; not part of this repository
+docs/reference_architecture.html
